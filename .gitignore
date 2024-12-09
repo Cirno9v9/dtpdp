@@ -1,0 +1,10 @@
+# 忽略 __pycache__ 目录及其所有内容
+**/__pycache__/
+
+# 忽略 datasets 目录中的所有内容
+spikingtorch/datasets/*
+
+!spikingtorch/datasets/
+!spikingtorch/datasets/.gitkeep
+
+logs/
