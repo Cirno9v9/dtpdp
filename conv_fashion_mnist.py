@@ -38,11 +38,11 @@ class SnnWithoutConv(base.BaseNet):
         super().__init__()
         self.layers = nn.Sequential(
             layer.Flatten(),
-            layer.Linear(28 * 28, 2250, False),
+            layer.Linear(28 * 28, 128*7*7, False),
             neuron.IFNode(),
-            layer.Linear(2250, 200, bias=False),
+            layer.Linear(128*7*7, 128*4*4, bias=False),
             neuron.IFNode(),
-            layer.Linear(200, 10, bias=False),
+            layer.Linear(128*4*4, 10, bias=False),
             neuron.IFNode(),
         )
 
@@ -68,6 +68,7 @@ def train(net, train_loader, learner, encoder, args):
                 out_fr += so
             train_samples += label.numel()
             train_acc += (out_fr.argmax(1) == label).float().sum().item()
+            if (idx+1)%15==0: print(train_acc/train_samples)
             net.reset()
             learner.reset()
     train_acc /= train_samples
@@ -105,7 +106,7 @@ def main():
     args = get_hyper_params()
     convnet = Snn(channels=128, neuronal_decay=args.neuronal_decay)
     withoutConv = SnnWithoutConv()
-    net = withoutConv
+    net = convnet
     net.to(args.device)
     if args.resume: net.load_state_dict(torch.load(args.save_path+'/model_weights.pth'))
     # X = torch.rand(size=(1, 1, 28, 28), dtype=torch.float32).to(args.device)
@@ -147,7 +148,7 @@ def get_hyper_params():
     parser = argparse.ArgumentParser()
     parser.add_argument("--T", default=60, type=int, help="Number of time steps per image")
     parser.add_argument("--epochs", default=100, type=int, help="Number of epochs")
-    parser.add_argument("--lr", default=5e-7, type=float, help="Learning rate")
+    parser.add_argument("--lr", default=1e-3, type=float, help="Learning rate")
     parser.add_argument("--lr-decay", default=4e-2, type=float, help="Exponential decay for learning rate")
     parser.add_argument("--neuronal-thres", default=1.0, type=float, help="Spike threshold for neuronal potential")
     parser.add_argument("--neuronal-decay", default=4.0, type=float, help="Decay rate for membrane potential and spike traces")

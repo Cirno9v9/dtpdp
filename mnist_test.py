@@ -10,22 +10,31 @@ class Snn(base.BaseNet):
     def __init__(self, channels) -> None:
         super().__init__()
         self.layers = nn.Sequential(
-            layer.Conv2d(1, channels, kernel_size=3, padding=1, bias=False),
-            layer.BatchNorm2d(channels),
-            neuron.IFNode(surrogate_function=surrogate.ATan()),
-            layer.MaxPool2d(2, 2),  # 14 * 14
+            # layer.Conv2d(1, channels, kernel_size=3, padding=1, bias=False),
+            # layer.BatchNorm2d(channels),
+            # neuron.IFNode(surrogate_function=surrogate.ATan()),
+            # layer.MaxPool2d(2, 2),  # 14 * 14
 
-            layer.Conv2d(channels, channels, kernel_size=3, padding=1, bias=False),
-            layer.BatchNorm2d(channels),
-            neuron.IFNode(surrogate_function=surrogate.ATan()),
-            layer.MaxPool2d(2, 2),  # 7 * 7
+            # layer.Conv2d(channels, channels, kernel_size=3, padding=1, bias=False),
+            # layer.BatchNorm2d(channels),
+            # neuron.IFNode(surrogate_function=surrogate.ATan()),
+            # layer.MaxPool2d(2, 2),  # 7 * 7
 
+            # layer.Flatten(),
+            # layer.Linear(channels * 7 * 7, channels * 4 * 4, bias=False),
+            # neuron.IFNode(surrogate_function=surrogate.ATan()),
+
+            # layer.Linear(channels * 4 * 4, 10, bias=False),
+            # neuron.IFNode(surrogate_function=surrogate.ATan()),
             layer.Flatten(),
-            layer.Linear(channels * 7 * 7, channels * 4 * 4, bias=False),
-            neuron.IFNode(surrogate_function=surrogate.ATan()),
-
-            layer.Linear(channels * 4 * 4, 10, bias=False),
-            neuron.IFNode(surrogate_function=surrogate.ATan()),
+            layer.Linear(28 * 28, 1000, bias=False),
+            neuron.LIFNode(tau=4.),
+            layer.Linear(1000, 500, bias=False),
+            neuron.LIFNode(tau=4.),
+            layer.Linear(500, 500, bias=False),
+            neuron.LIFNode(tau=4.),
+            layer.Linear(500, 10, bias=False),
+            neuron.LIFNode(tau=4.),
         )
     
     def forward(self, x: torch.Tensor):
@@ -37,7 +46,9 @@ def train(net, train_loader, optimizer, args):
     train_loss = 0
     train_acc = 0
     net.train()
+    cnt = 0
     for img, label in tqdm(train_loader, total=len(train_loader), leave=False, desc='training'):
+        cnt += 1
         img = img.to(args.device)
         label = label.to(args.device)
         label_onehot = F.one_hot(label, 10).float()
@@ -54,6 +65,7 @@ def train(net, train_loader, optimizer, args):
         train_loss += loss.item() * label.numel()
         train_acc += (out_fr.argmax(1) == label).float().sum().item()
         net.reset()
+        if cnt == 10: break
     train_loss /= train_samples
     train_acc /= train_samples
     return train_loss, train_acc
@@ -97,13 +109,13 @@ def main():
 
 def get_hyper_params():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--T', default=10, type=int, help='脉冲序列时间步长')
+    parser.add_argument('--T', default=100, type=int, help='脉冲序列时间步长')
     parser.add_argument('--device', default='cuda:0' if torch.cuda.is_available() else 'cpu', help='训练设备')
     parser.add_argument('--b', default=64, type=int, help='batch size')
     parser.add_argument('--epochs', default=100, type=int, help='训练总轮数')
     parser.add_argument('--j', default=4, type=int, help='读数据线程数')
     parser.add_argument('--data-dir', default='spikingtorch/datasets/mnist', type=str, help='数据集存放位置，如果没有下载数据集会自动下载，但要把文件夹创建好')
-    parser.add_argument('--lr', default=1e-3, type=float, help='学习率')
+    parser.add_argument('--lr', default=1e-5, type=float, help='学习率')
     parser.add_argument('--tau', default=2.0, type=float, help='LIF神经元膜电位时间常数')
     return parser.parse_args()
 

@@ -9,12 +9,13 @@ from torch.nn import functional as F
 from tqdm import tqdm
 from spikingtorch import encoding, layer, neuron, base
 from spikingtorch.learning import dtpdp
+import spikingjelly
 
 class Snn(base.BaseNet):
     def __init__(self, channels: int, neuronal_decay: float):
         super().__init__()
         self.layers = nn.Sequential(
-            layer.Conv2d(1, channels, kernel_size=3, padding=1, bias=False),
+            layer.Conv2d(1, channels, kernel_size=5, padding=2, bias=False),
             neuron.IFNode(),
             layer.MaxPool2d(2, 2),  # 14 * 14
 
@@ -38,12 +39,14 @@ class SnnWithoutConv(base.BaseNet):
         super().__init__()
         self.layers = nn.Sequential(
             layer.Flatten(),
-            layer.Linear(28 * 28, 2250, False),
-            neuron.IFNode(),
-            layer.Linear(2250, 200, bias=False),
-            neuron.IFNode(),
-            layer.Linear(200, 10, bias=False),
-            neuron.IFNode(),
+            layer.Linear(28 * 28, 1000, bias=False),
+            neuron.LIFNode(tau=4.),
+            layer.Linear(1000, 500, bias=False),
+            neuron.LIFNode(tau=4.),
+            layer.Linear(500, 500, bias=False),
+            neuron.LIFNode(tau=4.),
+            layer.Linear(500, 10, bias=False),
+            neuron.LIFNode(tau=4.),
         )
 
     def forward(self, x: torch.Tensor):
@@ -53,9 +56,10 @@ def train(net, train_loader, learner, encoder, args):
     train_samples = 0
     train_acc = 0
     net.train()
+    cnt = 0
     with torch.no_grad():
-        for idx, (img, label) in tqdm(enumerate(train_loader), total=len(train_loader), desc='training', leave=False):
-            
+        for idx, (img, label) in tqdm(enumerate(train_loader), total=len(train_loader), desc='training', leave=False):   
+            cnt += 1
             img = img.to(args.device)
             label = label.to(args.device)
             hat_so = F.one_hot(label, 10).float()
@@ -68,8 +72,11 @@ def train(net, train_loader, learner, encoder, args):
                 out_fr += so
             train_samples += label.numel()
             train_acc += (out_fr.argmax(1) == label).float().sum().item()
+            # if (idx+1)%15==0: print(train_acc/train_samples)
             net.reset()
             learner.reset()
+            encoder.reset()
+            if cnt == 10: break
     train_acc /= train_samples
     return train_acc
 
@@ -92,6 +99,7 @@ def test(net, test_loader, encoder, args):
             test_samples += label.numel()
             test_acc += (out_fr.argmax(1) == label).float().sum().item()
             net.reset()
+            encoder.reset()
     test_acc /= test_samples
     return test_acc
 
@@ -114,7 +122,7 @@ def main():
     #     print(layer.__class__.__name__,'output shape: \t',X.shape)
     # exit(0)
     train_loader, test_loader = mnist.load_mnist(args.data_dir, args.b, args.j)
-    encoder = encoding.PoissonEncoder()
+    encoder = encoding.FixPoissonEncoder()
     learner = dtpdp.OnlineSupervisedDtrpSTDPLearner(net, lr=args.lr, decay=args.neuronal_decay, Bthres=args.Bthres)
 
     if not args.eval:
@@ -145,9 +153,9 @@ def main():
 
 def get_hyper_params():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--T", default=20, type=int, help="Number of time steps per image")
+    parser.add_argument("--T", default=100, type=int, help="Number of time steps per image")
     parser.add_argument("--epochs", default=100, type=int, help="Number of epochs")
-    parser.add_argument("--lr", default=1e-6, type=float, help="Learning rate")
+    parser.add_argument("--lr", default=5e-5, type=float, help="Learning rate")
     parser.add_argument("--lr-decay", default=4e-2, type=float, help="Exponential decay for learning rate")
     parser.add_argument("--neuronal-thres", default=1.0, type=float, help="Spike threshold for neuronal potential")
     parser.add_argument("--neuronal-decay", default=4.0, type=float, help="Decay rate for membrane potential and spike traces")
